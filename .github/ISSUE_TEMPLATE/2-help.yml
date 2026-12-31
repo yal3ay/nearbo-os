@@ -1,0 +1,23 @@
+name: 做的时候卡住了
+description: 代码、预览或检查出了问题
+title: "[求助] "
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: 想做到什么
+    validations:
+      required: true
+  - type: textarea
+    id: saw
+    attributes:
+      label: 实际看到什么
+      description: 把报错原文贴上来
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: 试过什么
+    validations:
+      required: false

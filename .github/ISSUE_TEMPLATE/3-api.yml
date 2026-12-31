@@ -1,0 +1,18 @@
+name: 缺一个系统接口
+description: AI.md 里没有、但你的 App 需要的
+title: "[接口] "
+body:
+  - type: textarea
+    id: use
+    attributes:
+      label: 你的 App 要用它做什么
+      description: 说用途，不用先想好函数怎么写
+    validations:
+      required: true
+  - type: textarea
+    id: without
+    attributes:
+      label: 没有它会怎样
+      description: 能不能换个办法做
+    validations:
+      required: false

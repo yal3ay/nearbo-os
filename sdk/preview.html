@@ -1,0 +1,80 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>近连 OS 预览</title>
+<style>
+:root{--bg:#f4f2ee;--card:#fff;--ink:#1a1a1a;--dim:#777;--main:#3d7de0;--seg:#e9e6e0}
+.dark{--bg:#111214;--card:#1e2023;--ink:#eee;--dim:#999;--main:#5b95ee;--seg:#2b2e32}
+body{margin:0;display:flex;gap:32px;justify-content:center;padding:24px;font:15px system-ui;background:#cfd3d8;flex-wrap:wrap}
+#phone{width:360px;height:640px;border-radius:28px;background:var(--bg);color:var(--ink);position:relative;overflow:hidden}
+#page{position:absolute;inset:0;overflow-y:auto;padding:52px 20px 40px;box-sizing:border-box}
+#isle{position:absolute;top:8px;left:50%;transform:translateX(-50%);background:#000;color:#fff;height:38px;line-height:38px;min-width:120px;max-width:280px;padding:0 18px;border-radius:19px;text-align:center;z-index:2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box}
+h1{font-size:28px;margin:8px 0 16px}.big{font-size:40px;font-weight:600;margin:12px 0}.note{color:var(--dim);font-size:13px;margin:6px 0}
+.box,.item{background:var(--card);border-radius:20px;padding:14px 18px;margin:10px 0}.item{display:flex;align-items:center;gap:12px;margin:8px 0}.item img{width:40px;height:40px;border-radius:10px;object-fit:cover}
+.row{display:flex;gap:10px}.row>*{flex:1}
+button{font:inherit;border:0;border-radius:24px;height:48px;padding:0 20px;background:var(--seg);color:var(--ink);width:100%;margin:6px 0}button.main{background:var(--main);color:#fff}
+input[type=text]{font:inherit;width:100%;border:0;border-radius:14px;padding:10px 14px;background:var(--seg);color:inherit;box-sizing:border-box;margin-top:8px}
+input[type=range]{width:100%}select{font:inherit}.line{display:flex;justify-content:space-between}
+.bars{display:flex;align-items:flex-end;gap:6px;height:120px}.bars div{flex:1;text-align:center;font-size:11px}.bars i{display:block;background:var(--main);border-radius:6px 6px 0 0}
+#side{width:300px}#side button{background:#fff;color:#111}#log{background:#fff;border-radius:14px;padding:12px;height:240px;overflow:auto;font-size:12px;white-space:pre-wrap}.bad{color:#c5442f}
+</style>
+<div id="phone"><div id="isle"></div><div id="page"></div></div>
+<div id="side"><b id="name"></b>
+<p><button id="back">侧滑返回</button><button id="quit">上滑关掉再打开</button><button id="dark">深色 / 浅色</button><button id="wipe">清空资料，像第一次打开</button></p>
+<p><label><input type="checkbox" id="off"> 没有网络</label><br><label><input type="checkbox" id="deny"> 拒绝所有权限</label><br><label><input type="checkbox" id="nopic"> 拍照时取消</label></p>
+<p>对手机说：<input type="text" id="say"></p><div id="log"></div><p class="note">这里只检查功能，样子和手机上不完全一样。</p></div>
+<script src="nb.js"></script>
+<script>
+const $ = i => document.getElementById(i), id = new URLSearchParams(location.search).get("app") || "";
+const log = (s, bad) => { const d = document.createElement("div"); d.textContent = s; if (bad) d.className = "bad"; $("log").prepend(d); };
+const oops = e => log("出错：" + (e && e.message || e), true);
+addEventListener("error", e => oops(e.error || e.message)); addEventListener("unhandledrejection", e => oops(e.reason));
+let app, run, isle = null, tip = null;
+const el = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s !== undefined) e.textContent = s; return e; };
+const at = s => s.startsWith("data:") ? s : `../apps/${id}/${s}`;
+const call = (f, ...a) => { try { const r = f && f(...a); if (r && r.catch) r.catch(oops); } catch (e) { oops(e); } };
+function draw(n) {
+  const w = c => { const b = el("div", c); return b; };
+  switch (n.is) {
+    case "text": return el("p", "", n.text);
+    case "big": case "note": return el("div", n.is, n.text);
+    case "button": { const b = el("button", n.main ? "main" : "", n.text); b.onclick = () => call(n.onTap); return b; }
+    case "switch": { const b = w("box line"), i = el("input"); i.type = "checkbox"; i.checked = n.on; i.onchange = () => call(n.onChange, i.checked); b.append(n.label, i); return b; }
+    case "slider": { const b = w("box"), l = w("line"), i = el("input"), v = el("span", "", n.value); i.type = "range"; i.min = n.min; i.max = n.max; i.value = n.value; i.oninput = () => v.textContent = i.value; i.onchange = () => call(n.onChange, +i.value); l.append(n.label, v); b.append(l, i); return b; }
+    case "input": { const b = w("box"), i = el("input"); i.type = "text"; i.value = n.value; i.placeholder = n.hint; i.onkeydown = e => { if (e.key === "Enter") call(n.onDone, i.value); }; b.append(n.label, i); return b; }
+    case "choose": { const b = w("box line"), s = el("select"); n.options.forEach(o => s.append(el("option", "", o))); s.selectedIndex = n.index; s.onchange = () => call(n.onChange, s.selectedIndex); b.append(n.label, s); return b; }
+    case "list": { const b = w(); n.rows.forEach(r => { const x = w("item"), t = w(); if (r.image) { const m = el("img"); m.src = at(r.image); x.append(m); } t.append(el("div", "", r.title)); if (r.note) t.append(el("div", "note", r.note)); x.append(t); x.onclick = () => call(r.onTap); b.append(x); }); return b; }
+    case "card": case "row": { const b = w(n.is === "card" ? "box" : "row"); n.body.forEach(k => b.append(draw(k))); return b; }
+    case "image": { const m = el("img"); m.src = at(n.src); m.style.cssText = `width:100%;height:${n.height}px;object-fit:cover;border-radius:20px`; return m; }
+    case "bars": { const b = w("bars"), top = Math.max(1, ...n.bars.map(x => x.value)); n.bars.forEach(x => { const d = w(), i = el("i"); i.style.height = x.value / top * 90 + "px"; d.append(i, x.label); b.append(d); }); return b; }
+    default: throw new Error("不认得的零件，要用 nb. 开头的函数来做");
+  }
+}
+const key = "nb:" + id;
+const host = {
+  draw() { try { const v = run.inside.view(), p = $("page"); p.replaceChildren(el("h1", "", v.title), ...v.body.map(draw)); } catch (e) { oops(e); } },
+  close: () => open_(), say(s) { tip = { s, t: Date.now() + 2500 }; show(); }, log, fail: oops,
+  load: () => localStorage.getItem(key), save: s => localStorage.setItem(key, s),
+  async net(method, url, o) { if ($("off").checked) throw new Error("没有网络"); const r = await fetch(url, { method, headers: o.headers, body: o.body, signal: AbortSignal.timeout(10000) }); return { status: r.status, text: await r.text() }; },
+  ask: async p => { const y = !$("deny").checked; log(`${y ? "允许" : "拒绝"}权限：${p}`); return y; },
+  photo: async () => $("nopic").checked ? null : "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="#8ab"/></svg>'),
+  island(o) { isle = o; show(); }
+};
+function show() {
+  const n = Date.now(); let s = "";
+  if (tip && n < tip.t) s = tip.s; else if (isle) { const l = isle.until ? Math.ceil((isle.until - n) / 1000) : 0; if (isle.until && l <= 0) { log("计时到了：" + isle.text); isle = null; } else s = isle.text + (l ? `  ${Math.floor(l / 60)}:${String(l % 60).padStart(2, "0")}` : ""); }
+  $("isle").textContent = s;
+}
+setInterval(show, 250);
+let code = "";
+async function open_() {
+  if (run) await run.inside.close().catch(oops);
+  isle = null; $("page").replaceChildren(); run = NbMock.make(app, host);
+  // 手机上没有网页那些东西，这里也遮掉，免得在电脑上能用、上了手机不能用
+  const hide = ["window", "document", "fetch", "localStorage", "sessionStorage", "XMLHttpRequest", "WebSocket", "navigator", "location", "alert", "setInterval", "require", "globalThis", "self"];
+  try { new Function("nb", ...hide, '"use strict";\n' + code)(run.nb); } catch (e) { oops(e); }
+}
+$("back").onclick = () => call(run.nb.back); $("quit").onclick = () => open_(); $("dark").onclick = () => $("phone").classList.toggle("dark");
+$("wipe").onclick = () => { localStorage.removeItem(key); open_(); }; $("say").onkeydown = e => { if (e.key === "Enter") { call(run.inside.hear, $("say").value); $("say").value = ""; } };
+(async () => {
+  if (!/^[a-z0-9.]+$/.test(id)) return log("网址后面要写 ?app=应用编号", true);
+  app = await (await fetch(at("app.json"))).json(); code = await (await fetch(at("main.js"))).text(); $("name").textContent = `${app.name} ${app.version}`; open_();
+})().catch(oops);
+</script></html>
