@@ -42,6 +42,9 @@ function still(dir, id) {
   const code = src.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, '""').replace(/(^|[^:])\/\/.*$/gm, "$1");
   for (const w of BAN) need(!new RegExp("(^|[^.\\w$])" + w + "\\b(?!\\s*:)").test(code), "手机上没有 " + w);
   need(!/(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN)/.test(src), "代码里好像有密钥");
+  for (const p of app.permissions || []) need(new RegExp("\\bnb\\s*\\.\\s*" + p + "\\b").test(code), "写了权限却没用到：" + p);
+  need(!src.split("\n").some(l => l.length > 1000), "有一行超过 1000 个字，像是压缩过的，要交人能看懂的代码");
+  need(!/[A-Za-z0-9+/=]{400,}|(\\x[0-9a-fA-F]{2}){40,}|(\\u[0-9a-fA-F]{4}){40,}/.test(src), "有一大段编码过的文字，看不出是什么");
   return [bad, app];
 }
 
