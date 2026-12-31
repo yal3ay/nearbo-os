@@ -19,6 +19,7 @@ input[type=range]{width:100%}select{font:inherit}.line{display:flex;justify-cont
 <div id="side"><b id="name"></b>
 <p><button id="back">侧滑返回</button><button id="quit">上滑关掉再打开</button><button id="dark">深色 / 浅色</button><button id="wipe">清空资料，像第一次打开</button></p>
 <p><label><input type="checkbox" id="off"> 没有网络</label><br><label><input type="checkbox" id="deny"> 拒绝所有权限</label><br><label><input type="checkbox" id="nopic"> 拍照时取消</label></p>
+<p class="row"><button id="prev">耳机：上一首</button><button id="next">耳机：下一首</button></p>
 <p>对手机说：<input type="text" id="say"></p><div id="log"></div><p class="note">这里只检查功能，样子和手机上不完全一样。</p></div>
 <script src="nb.js"></script>
 <script>
@@ -26,6 +27,8 @@ const $ = i => document.getElementById(i), id = new URLSearchParams(location.sea
 const log = (s, bad) => { const d = document.createElement("div"); d.textContent = s; if (bad) d.className = "bad"; $("log").prepend(d); };
 const oops = e => log("出错：" + (e && e.message || e), true);
 addEventListener("error", e => oops(e.error || e.message)); addEventListener("unhandledrejection", e => oops(e.reason));
+const urls = {}, tape = new Audio(); let song = "";
+for (const [e, w] of [["play", "play"], ["pause", "pause"], ["ended", "end"], ["error", "error"]]) tape.addEventListener(e, () => { if (song && !(w === "pause" && tape.ended)) call(run.inside.sound, w); });
 let app, run, isle = null, tip = null;
 const el = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s !== undefined) e.textContent = s; return e; };
 const at = s => s.startsWith("data:") ? s : `../apps/${id}/${s}`;
@@ -55,11 +58,22 @@ const host = {
   async net(method, url, o) { if ($("off").checked) throw new Error("没有网络"); const r = await fetch(url, { method, headers: o.headers, body: o.body, signal: AbortSignal.timeout(10000) }); return { status: r.status, text: await r.text() }; },
   ask: async p => { const y = !$("deny").checked; log(`${y ? "允许" : "拒绝"}权限：${p}`); return y; },
   photo: async () => $("nopic").checked ? null : "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><rect width="60" height="60" fill="#8ab"/></svg>'),
-  island(o) { isle = o; show(); }
+  island(o) { isle = o; show(); },
+  files: o => new Promise(ok => {
+    const i = el("input"); i.type = "file"; i.multiple = !!o.many; if (o.kind === "audio") i.accept = "audio/*"; if (o.kind === "image") i.accept = "image/*";
+    i.oncancel = () => ok([]); i.onchange = () => ok([...i.files].map(f => { const p = "选的/" + f.name; urls[p] = URL.createObjectURL(f); return { path: p, name: f.name, size: f.size }; })); i.click();
+  }),
+  audio: {
+    async info(p) { if (!urls[p]) throw new Error("文件不见了（电脑上刷新后要重新选）"); const a = new Audio(urls[p]); await new Promise((y, n) => { a.onloadedmetadata = y; a.onerror = () => n(new Error("放不了这种文件")); }); return { title: p.split("/").pop().replace(/\.[^.]+$/, ""), artist: "", album: "", seconds: Math.round(a.duration), cover: "" }; },
+    async play(p, at) { if (!urls[p]) throw new Error("文件不见了（电脑上刷新后要重新选）"); song = p; tape.src = urls[p]; tape.currentTime = at; await tape.play(); },
+    pause: () => tape.pause(), resume: () => tape.play().catch(oops), stop() { song = ""; tape.pause(); tape.removeAttribute("src"); }, seek: s => { tape.currentTime = s; },
+    state: () => ({ path: song, playing: !!song && !tape.paused, at: tape.currentTime || 0, seconds: tape.duration || 0 })
+  }
 };
 function show() {
   const n = Date.now(); let s = "";
   if (tip && n < tip.t) s = tip.s; else if (isle) { const l = isle.until ? Math.ceil((isle.until - n) / 1000) : 0; if (isle.until && l <= 0) { log("计时到了：" + isle.text); isle = null; } else s = isle.text + (l ? `  ${Math.floor(l / 60)}:${String(l % 60).padStart(2, "0")}` : ""); }
+  if (!s && song && !tape.paused) s = "♪ " + song.split("/").pop();
   $("isle").textContent = s;
 }
 setInterval(show, 250);
@@ -72,6 +86,7 @@ async function open_() {
   try { new Function("nb", ...hide, '"use strict";\n' + code)(run.nb); } catch (e) { oops(e); }
 }
 $("back").onclick = () => call(run.nb.back); $("quit").onclick = () => open_(); $("dark").onclick = () => $("phone").classList.toggle("dark");
+$("next").onclick = () => call(run.inside.key, "next"); $("prev").onclick = () => call(run.inside.key, "prev");
 $("wipe").onclick = () => { localStorage.removeItem(key); open_(); }; $("say").onkeydown = e => { if (e.key === "Enter") { call(run.inside.hear, $("say").value); $("say").value = ""; } };
 (async () => {
   if (!/^[a-z0-9.]+$/.test(id)) return log("网址后面要写 ?app=应用编号", true);

@@ -2,7 +2,7 @@
   "id": "com.example.water",
   "name": "喝水提醒",
   "version": "1.0.0",
-  "api": "0.2",
+  "api": "0.3",
   "author": "近连 OS",
   "say": ["打开喝水提醒", "我喝了一杯水"],
   "permissions": ["remind"]

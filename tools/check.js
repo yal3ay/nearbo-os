@@ -12,7 +12,7 @@ function still(dir, id) {
   need(app.id === id, "app.json 的 id 要和文件夹名字一样");
   need(typeof app.name === "string" && app.name.length >= 1 && [...app.name].length <= 12, "name 要有，最多 12 个字");
   need(/^\d+\.\d+\.\d+$/.test(app.version), "version 要像 1.0.0");
-  need(app.api === "0.2", "api 现在要写 0.2");
+  need(app.api === "0.3", "api 现在要写 0.3");
   need(typeof app.author === "string" && app.author, "要写 author");
   need(Array.isArray(app.say) && app.say.length <= 8 && app.say.every(x => typeof x === "string"), "say 要是一组句子，最多 8 句");
   need(Array.isArray(app.permissions) && app.permissions.every(p => PERMS.includes(p)), "permissions 只能选：" + PERMS.join("、"));
@@ -52,8 +52,11 @@ async function live(id, deny) {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   process.on("unhandledRejection", e => errs.push(e)); process.on("uncaughtException", e => errs.push(e));
   const boot = async () => {
-    let run;
-    const host = { draw() {}, close() { left = true; }, say() {}, log() {}, fail: e => errs.push(e), load: () => saved, save: s => { saved = s; }, net: async () => { throw new Error("没有网络"); }, ask: async () => !deny, photo: async () => null, island() {} };
+    let run, tape = { path: "", playing: false, at: 0, seconds: 0 };
+    const tell = w => setTimeout(async () => { try { await run.inside.sound(w); } catch (e) { errs.push(e); } }, 1);
+    const host = { draw() {}, close() { left = true; }, say() {}, log() {}, fail: e => errs.push(e), load: () => saved, save: s => { saved = s; }, net: async () => { throw new Error("没有网络"); }, ask: async () => !deny, photo: async () => null, island() {},
+      files: async () => [{ path: "选的/一.mp3", name: "一.mp3", size: 1000 }, { path: "选的/二.mp3", name: "二.mp3", size: 1000 }],
+      audio: { info: async p => ({ title: p, artist: "", album: "", seconds: 100, cover: "" }), async play(p, at) { tape = { path: p, playing: true, at, seconds: 100 }; tell("play"); }, pause() { tape.playing = false; tell("pause"); }, resume() { tape.playing = !!tape.path; tell("play"); }, stop() { tape = { path: "", playing: false, at: 0, seconds: 0 }; }, seek(s) { tape.at = s; }, state: () => ({ ...tape }) } };
     run = make(app, host);
     vm.runInNewContext(fs.readFileSync(path.join(dir, "main.js"), "utf8"), { nb: run.nb, URL, console: { log() {} } }, { filename: "main.js", timeout: 2000 });
     await wait(60);
@@ -75,6 +78,8 @@ async function live(id, deny) {
     await a[i % a.length](); did++; await wait(5);
   }
   for (const s of app.say) { run.inside.hear(s); await wait(5); }
+  for (const w of ["end", "call", "error"]) { await run.inside.sound(w); await wait(5); }
+  for (const k of ["next", "prev"]) { await run.inside.key(k); await wait(5); }
   await run.inside.close();
   const again = await boot(); if (!again.inside.view()) throw new Error("关掉再打开就没有页面了"); again.inside.stop();
   if (errs.length) throw errs[0];

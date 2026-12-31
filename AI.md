@@ -1,4 +1,11 @@
-# 写给 AI 的说明书（接口草案 0.2）
+# 写给 AI 的说明书（接口草案 0.3）
+
+用户多半只给了你这个仓库的网址和一句话，其余的都在这里。用户可能不懂编程，跟他说话不要用术语。先看他是哪一种：
+
+- **只有想法**：先问清楚三件事（做什么用、最重要的一两个功能、要不要存资料），再按下面“做的顺序”做。
+- **已经有做好的 App，要搬过来**：先向他要源码。拿不到源码就要功能清单和每一页的截图，按“搬过来”那一章做。
+
+如果你打不开 GitHub，请用户把这份 AI.md、`sdk/nb.js` 和 `apps/com.example.player/main.js` 下载下来发给你，不要凭记忆猜接口。
 
 你要帮我把一个 App 做成能在“近连 OS”（英文名 Nearbo OS）手机系统上运行的版本。请完整读完下面的说明再动手。
 
@@ -8,8 +15,8 @@
 
 【先知道这些】
 1. 近连 OS 是一个自己做的手机系统，底子是 Linux，不是安卓，也不是 iOS。安卓安装包（APK）装不上，安卓、iOS、React Native、Flutter 的界面代码都不能用，只能把功能和逻辑搬过来重写。
-2. 接口是草案 0.2，手机上还没有正式的运行环境，以后可能会改。所以：所有调用系统的代码必须集中在 main.js 最上面的 `sys` 对象里，别处不准直接调用系统接口。
-3. 系统自己已经有这些，不用做，也不能替换：桌面、锁屏、电话、短信、相机、相册、音乐、时钟和闹钟、日历、天气、热点、浏览器、设置。看到带大时钟、八个图标和右边一排字母的截图，那是系统桌面，不是要做的 App。
+2. 接口是草案 0.3，手机上还没有正式的运行环境，以后可能会改。所以：所有调用系统的代码必须集中在 main.js 最上面的 `sys` 对象里，别处不准直接调用系统接口。
+3. 桌面、锁屏、电话、短信、热点、设置是系统的，不能替换。相机、相册、音乐、闹钟、日历、天气、浏览器系统也有，但可以做自己的版本，要有自己的特点。看到带大时钟、八个图标和右边一排字母的截图，那是系统桌面，不是要做的 App。
 4. 下面没有写到的功能就当作没有。需要的话列在最后的清单里告诉我，不要自己编接口。
 
 【手机】
@@ -21,7 +28,7 @@ Sony XZ1 Compact，竖屏，界面按 360×640 设计（实际屏幕 720×1280�
 - main.js：全部代码，一个文件，标准 JavaScript（ES2020），不用任何第三方库，不需要编译，不超过 300 KB
 - icon.png：512×512，不要自己切圆角
 - img/：其他图片，可以没有，合计不超过 1 MB
-样板在 `apps/com.example.water/`，照它的写法来。
+样板有两个：`apps/com.example.water/`（记录和提醒）、`apps/com.example.player/`（选文件和放音乐），照它们的写法来。
 
 app.json 例子：
 {
@@ -29,11 +36,11 @@ app.json 例子：
   "name": "喝水提醒",
   "version": "1.0.0",
   "author": "你的名字或网名",
-  "api": "0.2",
+  "api": "0.3",
   "say": ["打开喝水提醒", "我喝了一杯水"],
   "permissions": ["island", "remind"]
 }
-permissions 只能从这些里选，用不到的不要写：island（灵动岛）、remind（定时提醒）、net（联网）、camera（拍照）、location（城市位置）。
+permissions 只能从这些里选，用不到的不要写：island（灵动岛）、remind（定时提醒）、net（联网）、camera（拍照）、location（城市位置）、files（让用户选文件）、audio（放声音）。
 用 net 时还要加 "hosts": ["api.example.com"]，只能连这里写明的网站。
 
 【运行环境】
@@ -74,6 +81,12 @@ nb.start("home")
 - await nb.remind.add({ id, at: 毫秒时间, text, repeat: "none" 或 "day" 或 "week" })、await nb.remind.remove(id)：到点由系统出声并在灵动岛提醒，App 没开也会提醒，但不会运行 App 的代码
 - await nb.net.get(网址, { headers })、await nb.net.post(网址, { headers, body })：返回 { status, text }，10 秒超时
 - await nb.camera.take()：返回图片路径，用户不拍就返回 null。图片存在这个 App 自己的文件夹里，重启后还在；await nb.camera.remove(路径) 删除
+- await nb.files.pick({ kind: "audio" 或 "image" 或 "any", many: true })：系统弹出选文件的页面，返回 [{ path, name, size }]，用户不选就返回 []。选过的以后还能读，path 可以存起来
+- await nb.audio.info(path)：返回 { title, artist, album, seconds, cover }，没有的是空字串，cover 可以直接给 nb.image 或列表的 image 用
+- await nb.audio.play(path, { at: 从第几秒开始 })、nb.audio.pause()、nb.audio.resume()、nb.audio.stop()、nb.audio.seek(秒)。能放 mp3、flac、wav、m4a；文件坏了或格式不认得会失败
+- nb.audio.state()：返回 { path, playing, at, seconds }，at 是放到第几秒
+- nb.audio.onChange((原因) => { ... })：原因是 "play"、"pause"、"end"（这首放完）、"call"（来电话停了）、"error"
+- nb.audio.onKey((键) => { ... })：灵动岛或耳机上按了 "next" 或 "prev"；播放和暂停由系统处理
 - nb.every(秒数, () => { ... })：页面开着时定时执行，最快 1 秒一次；离开页面就停。返回一个函数，调用它就停止
 - await nb.location.city()：返回 { name, lat, lon }，只精确到城市
 - nb.onSay((原话) => { ... })：用户说了 app.json 里 say 的句子时调用
@@ -82,7 +95,7 @@ nb.start("home")
 【规矩】
 1. 省内存：目标不超过 20 MB。长列表一次最多给 200 项。不要一次读进很多图片。
 2. 要流畅：主线程里一次计算不超过 8 毫秒，多的分几次做。不要写动画，动画和滑动由系统负责。
-3. 用完就走：用户把 App 关掉就是真的退出，没有后台。到点要提醒就用 nb.remind，不要用计时器一直等。数据一变就马上存。
+3. 用完就走：用户把 App 关掉就是真的退出，没有后台。只有一个例外：正在放声音时离开页面，App 会留着继续放，系统自动在灵动岛显示歌名，暂停久了或被划掉就退出。到点要提醒就用 nb.remind，不要用计时器一直等。数据一变就马上存。
 4. 灵动岛只放正在进行的事，比如计时、播放、进度。结束了马上 hide()。不能拿来发广告或通知。
 5. 简单：一页只做一件事，层数不超过 3 层。不要关闭按钮和返回按钮，从屏幕侧边往里滑是返回，从底部往上滑是回桌面。
 6. 颜色、字体、圆角都由系统决定，不要自己指定，深色和浅色由系统换。
@@ -90,6 +103,26 @@ nb.start("home")
 8. 隐私：不收集用户资料，不放广告和统计代码。代码里不能写密钥或密码。不能打电话、发短信、读短信和通讯录。
 9. 图标、图片、文字必须是自己的，或者有许可可以用的，写明来源。
 10. 界面默认简体中文。文字集中放在一个对象里，方便以后翻译。
+
+【搬过来：已经有做好的 App】
+1. 先把原来的 App 拆成两部分：**逻辑**（列表、播放顺序、计算、文字）能留就留，改写成 JavaScript；**界面和系统调用**全部重写。
+2. 照这张表换：
+
+| 原来用的 | 这里用 |
+|---|---|
+| 安卓 MediaPlayer、ExoPlayer，苹果 AVPlayer，网页 `<audio>` | `nb.audio` |
+| MediaStore、文件选择器、`<input type=file>` | `nb.files.pick` |
+| SharedPreferences、UserDefaults、localStorage、SQLite | `nb.store`（只存 JSON，大表要精简） |
+| 通知栏的播放控制 | 不用做，系统放在灵动岛 |
+| 前台服务、后台任务 | 不用做；定时的事用 `nb.remind` |
+| Activity、Fragment、ViewController、路由 | `nb.page` 和 `nb.open` |
+| RecyclerView、UITableView、`<ul>` | `nb.list` |
+| 自己画的界面、动画、皮肤、频谱 | 搬不了，用系统零件代替 |
+| 第三方库、.so、jar、npm 包 | 搬不了，找出真正用到的那一点自己写 |
+
+3. 先给用户一张表：每个功能是“照搬”“改一改”还是“搬不了”，搬不了的说明原因和替代办法，等他同意再写。
+4. 音乐播放器照 `apps/com.example.player/` 的样板改。均衡器、歌词滚动、扫描全部文件夹、在线听歌的账号登录现在都没有接口，需要的话开 Issue。
+5. App 里不要自带没有版权许可的歌，歌由用户自己选。
 
 【在电脑上试】
 仓库里有现成的预览页和检查程序，不用自己写，只要装了 Node.js 18 以上：

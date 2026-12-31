@@ -1,17 +1,17 @@
-// 近连 OS 接口草案 0.2 的电脑模拟版：预览页和自动检查都用它。手机上的实现以后会照这份接口做。
+// 近连 OS 接口草案 0.3 的电脑模拟版：预览页和自动检查都用它。手机上的实现以后会照这份接口做。
 (function (root) {
   "use strict";
-  const PERMS = ["island", "remind", "net", "camera", "location"];
+  const PERMS = ["island", "remind", "net", "camera", "location", "files", "audio"];
   const fail = m => { throw new Error("近连 OS：" + m); };
   const str = (v, n) => typeof v === "string" || typeof v === "number" ? String(v) : fail(n + " 要是文字");
   const fn = (v, n) => v === undefined || typeof v === "function" ? v : fail(n + " 要是函数");
   const num = (v, n) => Number.isFinite(v) ? v : fail(n + " 要是数字");
   const only = (o, keys, n) => { for (const k of Object.keys(o || fail(n + " 缺少参数"))) if (!keys.includes(k)) fail(`${n} 没有 ${k} 这一项`); return o; };
 
-  // host：draw() 重画、say(文字)、log(文字)、load()/save(文字)、net(方法, 网址, 选项)、ask(权限)→布尔、photo()→路径或 null
+  // host：draw() 重画、say(文字)、log(文字)、load()/save(文字)、net(方法, 网址, 选项)、ask(权限)→布尔、photo()→路径或 null、files(选项)→数组、audio：放声音的那一套
   function make(app, host) {
     const pages = {}, stack = [];
-    let every = [], onSay = null, onClose = null, store = JSON.parse(host.load() || "{}");
+    let every = [], onSay = null, onClose = null, onAudio = null, onKey = null, store = JSON.parse(host.load() || "{}");
     const asked = {};
     const need = async p => {
       if (!(app.permissions || []).includes(p)) { const e = new Error(`app.json 的 permissions 里没有写 ${p}`); host.fail(e); throw e; }
@@ -77,6 +77,17 @@
       net: { get: (u, o) => net("GET", u, o), post: (u, o) => net("POST", u, o) },
       camera: { async take() { await need("camera"); return host.photo(); }, async remove() { host.log("删除照片"); } },
       location: { async city() { await need("location"); return { name: "北京", lat: 39.9, lon: 116.4 }; } },
+      files: { async pick(o = {}) {
+        only(o, ["kind", "many"], "files.pick"); if (!["audio", "image", "any", undefined].includes(o.kind)) fail("kind 只能是 audio、image、any");
+        await need("files"); return host.files(o);
+      } },
+      audio: {
+        async info(p) { await need("audio"); return host.audio.info(str(p, "path")); },
+        async play(p, o = {}) { only(o, ["at"], "audio.play"); await need("audio"); return host.audio.play(str(p, "path"), num(o.at || 0, "at")); },
+        pause() { host.audio.pause(); }, resume() { host.audio.resume(); }, stop() { host.audio.stop(); }, seek(s) { host.audio.seek(num(s, "秒")); },
+        state: () => host.audio.state(),
+        onChange(f) { onAudio = fn(f, "onChange"); }, onKey(f) { onKey = fn(f, "onKey"); }
+      },
       every(s, f) { if (num(s, "秒数") < 1) fail("最快 1 秒一次"); const t = setInterval(f, s * 1000); every.push(t); return () => clearInterval(t); },
       onSay(f) { onSay = fn(f, "onSay"); },
       onClose(f) { onClose = fn(f, "onClose"); }
@@ -90,7 +101,8 @@
         return { title: str(v.title, "title"), body: kids(v.body, "body") };
       },
       hear(s) { if (onSay) onSay(s); else host.log("App 没有写 onSay"); },
-      async close() { stop(); if (onClose) await onClose(); },
+      sound(why) { if (onAudio) return onAudio(why); }, key(k) { if (onKey) return onKey(k); },
+      async close() { stop(); host.audio.stop(); if (onClose) await onClose(); },
       stop
     };
     return { nb, inside };
