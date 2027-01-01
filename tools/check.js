@@ -1,32 +1,20 @@
 // 检查 apps/ 里的应用：node tools/check.js [应用编号]。会运行应用的代码，不信任的别在自己电脑上跑
 "use strict";
 const fs = require("fs"), path = require("path"), { execFileSync } = require("child_process");
-const { make, PERMS } = require("../sdk/nb.js").NbMock, root = path.resolve(__dirname, "../apps");
-const BAN = ["window", "document", "fetch", "localStorage", "XMLHttpRequest", "WebSocket", "eval", "Function", "require", "import", "process", "globalThis", "setInterval"];
+const S = require("../sdk/system.js").NbSystem, { NbBoot } = require("../sdk/boot.js"), root = path.resolve(__dirname, "../apps");
+const BAN = ["window", "document", "fetch", "localStorage", "XMLHttpRequest", "WebSocket", "eval", "Function", "require", "import", "process", "globalThis", "setInterval", "setTimeout", "Intl"];
 
 function still(dir, id) {
-  const bad = [], need = (y, s) => { if (!y) bad.push(s); };
   let app = {};
   try { app = JSON.parse(fs.readFileSync(path.join(dir, "app.json"), "utf8")); } catch (e) { return [["app.json 读不了：" + e.message], app]; }
-  need(/^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*){2,}$/.test(id), "应用编号要像 com.名字.应用，只用小写字母和数字");
-  need(app.id === id, "app.json 的 id 要和文件夹名字一样");
-  need(typeof app.name === "string" && app.name.length >= 1 && [...app.name].length <= 12, "name 要有，最多 12 个字");
-  need(/^\d+\.\d+\.\d+$/.test(app.version), "version 要像 1.0.0");
-  need(app.api === "0.3", "api 现在要写 0.3");
-  need(typeof app.author === "string" && app.author, "要写 author");
-  need(Array.isArray(app.say) && app.say.length <= 8 && app.say.every(x => typeof x === "string"), "say 要是一组句子，最多 8 句");
-  need(Array.isArray(app.permissions) && app.permissions.every(p => PERMS.includes(p)), "permissions 只能选：" + PERMS.join("、"));
-  const net = (app.permissions || []).includes("net");
-  need(net === (Array.isArray(app.hosts) && app.hosts.length > 0), "用 net 就要写 hosts，不用就都不写");
-  need((app.hosts || []).every(h => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)), "hosts 只写网站名字，不要 https:// 和 *");
-  for (const k of Object.keys(app)) need(["id", "name", "version", "api", "author", "say", "permissions", "hosts"].includes(k), "app.json 里不认得：" + k);
+  const bad = S.faults(app, id), need = (y, s) => { if (!y) bad.push(s); };
   let img = 0;
   const walk = d => { for (const f of fs.readdirSync(d, { withFileTypes: true })) {
-    const p = path.join(d, f.name), r = path.relative(dir, p);
+    const p = path.join(d, f.name), r = path.relative(dir, p).split(path.sep).join("/");
     if (f.name === ".DS_Store") continue;
     if (f.isSymbolicLink()) { bad.push("不能有链接：" + r); continue; }
-    if (f.isDirectory()) { if (r === "img") walk(p); else bad.push("多了文件夹：" + r); continue; }
-    if (r.startsWith("img")) { img += fs.statSync(p).size; need(/\.(png|jpg|webp)$/.test(r), "图片只能是 png、jpg、webp：" + r); }
+    if (f.isDirectory()) { if (r === "img" || r.startsWith("img/")) walk(p); else bad.push("多了文件夹：" + r); continue; }
+    if (r.startsWith("img/")) { const b = fs.readFileSync(p); img += b.length; need(S.ownImage(r), "图片只能是 png、jpg，名字只用英文、数字、- 和 _：" + r); need(r.endsWith(".png") ? b.toString("latin1", 1, 4) === "PNG" : b[0] === 0xff && b[1] === 0xd8, "不是真的 png 或 jpg：" + r); }
     else need(["app.json", "main.js", "icon.png"].includes(r), "多了文件：" + r);
   } };
   walk(dir);
@@ -48,45 +36,55 @@ function still(dir, id) {
   return [bad, app];
 }
 
-// 在另一个进程里真的跑一遍：打开、点每个按钮、拒绝权限、关掉再开
+// 在另一个进程里真的跑一遍：用手机上那份接口程序，打开、点每个按钮、拒绝权限、关掉再开
 async function live(id, deny) {
-  const vm = require("vm"), dir = path.join(root, id), app = JSON.parse(fs.readFileSync(path.join(dir, "app.json"), "utf8"));
-  let saved = "", errs = [], left = false;
-  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const vm = require("vm"), dir = path.join(root, id), app = JSON.parse(fs.readFileSync(path.join(dir, "app.json"), "utf8")), src = fs.readFileSync(path.join(dir, "main.js"), "utf8");
+  const data = { store: {}, grants: {}, files: [], reminds: [] }, errs = [], wait = ms => new Promise(r => setTimeout(r, ms));
   process.on("unhandledRejection", e => errs.push(e)); process.on("uncaughtException", e => errs.push(e));
   const boot = async () => {
-    let run, tape = { path: "", playing: false, at: 0, seconds: 0 };
-    const tell = w => setTimeout(async () => { try { await run.inside.sound(w); } catch (e) { errs.push(e); } }, 1);
-    const host = { draw() {}, close() { left = true; }, say() {}, log() {}, fail: e => errs.push(e), load: () => saved, save: s => { saved = s; }, net: async () => { throw new Error("没有网络"); }, ask: async () => !deny, photo: async () => null, island() {},
-      files: async () => [{ path: "选的/一.mp3", name: "一.mp3", size: 1000 }, { path: "选的/二.mp3", name: "二.mp3", size: 1000 }],
-      audio: { info: async p => ({ title: p, artist: "", album: "", seconds: 100, cover: "" }), async play(p, at) { tape = { path: p, playing: true, at, seconds: 100 }; tell("play"); }, pause() { tape.playing = false; tell("pause"); }, resume() { tape.playing = !!tape.path; tell("play"); }, stop() { tape = { path: "", playing: false, at: 0, seconds: 0 }; }, seek(s) { tape.at = s; }, state: () => ({ ...tape }) } };
-    run = make(app, host);
-    vm.runInNewContext(fs.readFileSync(path.join(dir, "main.js"), "utf8"), { nb: run.nb, URL, console: { log() {} } }, { filename: "main.js", timeout: 2000 });
-    await wait(60);
-    return run;
+    let timer, over = false, tape = null, busy = 0; const x = { bye: false };
+    const mono = () => Math.trunc(performance.now());
+    const G = vm.createContext({}, { codeGeneration: { strings: true, wasm: false } });
+    // 一行一行传文字，里外不共用东西
+    G.__send = line => { setImmediate(() => { try { x.talk.hear(line); } catch (e) { errs.push(e); } }); }; G.__mono = mono;
+    vm.runInContext(`(${S.strip})(globalThis)`, G);
+    vm.runInContext(`(${NbBoot})(globalThis)`, G, { filename: "boot.js" });
+    const settle = () => setImmediate(() => { if (over) return; G.__flush(); clearTimeout(timer); const n = G.__tick(mono()); if (n >= 0) timer = setTimeout(() => { G.__tick(mono()); settle(); }, n); });
+    const recv = line => { if (over) return; const t = performance.now(); G.__recv(line); busy = Math.max(busy, performance.now() - t); settle(); };
+    const tell = (w, on) => setTimeout(() => x.talk.sound(w, on, tape ? tape.at : 0, 100), 1);
+    let first = [];
+    x.talk = S.talk(app, data, {
+      send: l => first ? first.push(l) : setImmediate(recv, l), save: async () => {}, show: v => { for (const p of v.parts) for (const q of [p, ...(p.cells || [])]) if (/^(img\/|icon\.png)/.test(q.image || "") && !(S.ownImage(q.image) && fs.existsSync(path.join(dir, q.image)))) errs.push(new Error("没有这张图：" + q.image)); },
+      toast() {}, buzz() {}, island() {}, ask: () => setImmediate(() => x.talk.answer(!deny)), net: async () => { throw new Error("连不上"); }, city: async () => ({ name: "北京", lat: 39.9, lon: 116.4 }), camera: async () => null, unphoto: async () => null,
+      pick: async () => [{ name: "一.mp3", size: 1000 }, { name: "二.mp3", size: 1000 }], info: async () => ({ title: "歌", artist: "", seconds: 100, cover: "" }), play: async (p, at) => { tape = { at }; tell("play", true); return { at, seconds: 100 }; },
+      sound(w, s) { if (w === "seek") tape = { at: s }; else if (w !== "stop") tell(w === "pause" ? "pause" : "play", w !== "pause"); }, reminds() {}, exit() {}, bye() { x.bye = true; },
+      dead: w => errs.push(new Error(w === "flood" ? "三秒里叫了系统 900 次以上，手机会把它关掉" : "停了")), log: (s, bad) => { if (bad) errs.push(new Error(s.replace(/\n[^]*/, m => (/main\.js:\d+/.exec(m) || [""])[0].replace(/^/, "  ")))); }
+    });
+    x.talk.init(); G.__recv(first[0]); first = null;
+    vm.runInContext(src, G, { filename: "main.js", timeout: 2000 }); settle(); await wait(60);
+    x.stop = () => { over = true; clearTimeout(timer); }; x.busy = () => busy;
+    return x;
   };
-  const act = (v, out = []) => { for (const n of v) {
-    if (n.onTap) out.push(() => n.onTap()); if (n.is === "switch" && n.onChange) out.push(() => n.onChange(!n.on));
-    if (n.is === "slider" && n.onChange) out.push(() => n.onChange(n.max)); if (n.is === "choose" && n.onChange) out.push(() => n.onChange(0)); if (n.onDone) out.push(() => n.onDone("试一下"));
-    if (n.rows) n.rows.slice(0, 3).forEach(r => r.onTap && out.push(() => r.onTap())); if (n.body) act(n.body, out);
+  const act = (v, out = []) => { for (const n of v.parts) {
+    const hit = (p, x) => p.h && out.push(() => r.talk.tap(r.talk.view().turn, p.h, x));
+    if (n.kind === "button" || n.kind === "item") hit(n); if (n.kind === "switch") hit(n, !n.on); if (n.kind === "slider") hit(n, n.max); if (n.kind === "choose") hit(n, 0); if (n.kind === "input") hit(n, "试一下");
+    for (const c of n.cells || []) hit(c);
   } return out; };
-  const run = await boot();
-  const first = run.inside.view(); if (!first) throw new Error("打开后没有调用 nb.start");
-  const kinds = b => b.forEach(n => { if (!n || !n.is) throw new Error("页面里有不认得的零件"); if (n.body) kinds(n.body); });
-  let i = 0, did = 0;
-  for (; i < 60; i++) {
-    const v = run.inside.view(); kinds(v.body); const t0 = process.hrtime.bigint(); run.inside.view(); const ms = Number(process.hrtime.bigint() - t0) / 1e6;
-    if (ms > 50) throw new Error(`${v.title} 这一页画得太慢（${ms.toFixed(0)} 毫秒）`);
-    const a = act(v.body); if (!a.length) { if (run.inside.depth() > 1) { run.nb.back(); continue; } break; }
-    await a[i % a.length](); did++; await wait(5);
+  const r = await boot(); if (errs.length) throw errs[0];
+  if (!r.talk.view()) throw new Error("打开后没有调用 nb.start");
+  let did = 0;
+  for (let i = 0; i < 60; i++) {
+    const v = r.talk.view(), a = act(v);
+    if (!a.length) { if (v.depth > 1) { r.talk.back(); await wait(8); continue; } break; }
+    a[i % a.length](); did++; await wait(8);
   }
-  for (const s of app.say) { run.inside.hear(s); await wait(5); }
-  for (const w of ["end", "call", "error"]) { await run.inside.sound(w); await wait(5); }
-  for (const k of ["next", "prev"]) { await run.inside.key(k); await wait(5); }
-  await run.inside.close();
-  const again = await boot(); if (!again.inside.view()) throw new Error("关掉再打开就没有页面了"); again.inside.stop();
+  for (const s of app.say) { r.talk.say(s); await wait(8); }
+  if (app.permissions.includes("audio")) { for (const w of ["end", "call", "error"]) { r.talk.sound(w, false, 0, 100); await wait(8); } for (const k of ["next", "prev"]) { r.talk.key(k); await wait(8); } }
+  r.talk.close(); for (let i = 0; i < 50 && !r.bye; i++) await wait(10);
+  if (!r.bye) errs.push(new Error("关掉时半秒里没收好尾")); r.stop();
+  const again = await boot(); if (!again.talk.view()) throw new Error("关掉再打开就没有页面了"); again.stop();
   if (errs.length) throw errs[0];
-  process.stdout.write(`点了 ${did} 下`);
+  process.stdout.write(`点了 ${did} 下，最久的一下 ${Math.max(r.busy(), again.busy()).toFixed(1)} 毫秒`);
 }
 
 if (process.argv[2] === "--live") {
@@ -98,8 +96,8 @@ if (process.argv[2] === "--live") {
     if (!/^[a-z0-9.]+$/.test(id) || !fs.existsSync(path.join(root, id))) { console.log("✗ 没有这个应用，或编号不对：" + id); no++; continue; }
     const [bad, app] = still(path.join(root, id), id);
     if (!bad.length) for (const m of ["allow", "deny"]) {
-      try { console.log(`  ${m === "deny" ? "拒绝权限、" : ""}运行：` + execFileSync(process.execPath, ["--max-old-space-size=128", __filename, "--live", id, m], { timeout: 20000, env: {}, stdio: ["ignore", "pipe", "pipe"] })); }
-      catch (e) { bad.push((m === "deny" ? "拒绝权限时出错：" : "运行出错：") + ((e.stderr || "").toString().trim().split("\n").slice(-1)[0] || e.message)); }
+      try { console.log(`  ${m === "deny" ? "拒绝权限、" : ""}运行：` + execFileSync(process.execPath, ["--max-old-space-size=128", __filename, "--live", id, m], { timeout: 15000, env: {}, stdio: ["ignore", "pipe", "pipe"] })); }
+      catch (e) { bad.push((m === "deny" ? "拒绝权限时出错：" : "运行出错：") + (e.code === "ETIMEDOUT" ? "有一下算得停不下来，手机 2 秒就会把它关掉" : (e.stderr || "").toString().trim().split("\n").slice(-1)[0] || e.message)); }
     }
     console.log(`${bad.length ? "✗" : "✓"} ${app.name || ""} ${id}`); bad.forEach(b => console.log("    " + b)); no += bad.length ? 1 : 0;
   }
