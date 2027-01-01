@@ -65,7 +65,7 @@ AI 打不开网址的话，在这个页面点绿色的 Code → Download ZIP，�
 - 用了没有许可的图标、图片、音乐
 - 替换桌面、锁屏、电话、短信这些系统自己的功能
 
-合并进来只表示通过了检查，不等于已经上架。
+由 Claude 审核。审过的会合并、签名，放进手机的应用商店；下载文件在 [`store` 分支](https://github.com/yal3ay/nearbo-os/tree/store)。
 
 ## 安全
 

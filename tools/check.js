@@ -31,6 +31,8 @@ function still(dir, id) {
   for (const w of BAN) need(!new RegExp("(^|[^.\\w$])" + w + "\\b(?!\\s*:)").test(code), "手机上没有 " + w);
   need(!/(sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN)/.test(src), "代码里好像有密钥");
   for (const p of app.permissions || []) need(new RegExp("\\bnb\\s*\\.\\s*" + p + "\\b").test(code), "写了权限却没用到：" + p);
+  // 看不见的字、会把前后倒过来的字：能让人看到的和真正运行的不一样
+  need(!/[\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}]/u.test(src + JSON.stringify(app)), "有看不见的字，或者会改变文字方向的字");
   need(!src.split("\n").some(l => l.length > 1000), "有一行超过 1000 个字，像是压缩过的，要交人能看懂的代码");
   need(!/[A-Za-z0-9+/=]{400,}|(\\x[0-9a-fA-F]{2}){40,}|(\\u[0-9a-fA-F]{4}){40,}/.test(src), "有一大段编码过的文字，看不出是什么");
   return [bad, app];
@@ -87,7 +89,11 @@ async function live(id, deny) {
   process.stdout.write(`点了 ${did} 下，最久的一下 ${Math.max(r.busy(), again.busy()).toFixed(1)} 毫秒`);
 }
 
-if (process.argv[2] === "--live") {
+if (process.argv[2] === "--still") {
+  // 只看不跑，给上架工具和审核页用：node tools/check.js --still 应用目录
+  const dir = path.resolve(process.argv[3]), [bad, app] = still(dir, path.basename(dir));
+  console.log(`${bad.length ? "✗" : "✓"} ${S.plain(app && app.name || "", 12)} ${path.basename(dir)}`); bad.forEach(b => console.log("    " + b)); process.exit(bad.length ? 1 : 0);
+} else if (process.argv[2] === "--live") {
   live(process.argv[3], process.argv[4] === "deny").then(() => process.exit(0), e => { console.error(e && e.message || String(e)); process.exit(1); });
 } else {
   const want = process.argv[2], ids = want ? [want] : fs.readdirSync(root).filter(x => !x.startsWith("."));
