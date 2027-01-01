@@ -1,9 +1,0 @@
-{
-  "id": "com.example.player",
-  "name": "小播放器",
-  "version": "1.0.0",
-  "api": "0.3",
-  "author": "近连 OS",
-  "say": ["打开小播放器", "小播放器下一首"],
-  "permissions": ["files", "audio"]
-}
