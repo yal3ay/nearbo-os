@@ -1,8 +1,22 @@
 // 检查 apps/ 里的应用：node tools/check.js [应用编号]。会运行应用的代码，不信任的别在自己电脑上跑
 "use strict";
-const fs = require("fs"), path = require("path"), { execFileSync } = require("child_process");
+const fs = require("fs"), path = require("path"), zlib = require("zlib"), { execFileSync } = require("child_process");
 const S = require("../sdk/system.js").NbSystem, { NbBoot } = require("../sdk/boot.js"), root = path.resolve(__dirname, "../apps");
 const BAN = ["window", "document", "fetch", "localStorage", "XMLHttpRequest", "WebSocket", "eval", "Function", "require", "import", "process", "globalThis", "setInterval", "setTimeout", "Intl"];
+
+// 拟物图标像不像自带的：背景透明、大小一样、摆正。像不像真东西，机器看不出来，由审核的人看
+function drawn(b) {
+  const no = s => ["拟物图标：" + s]; if (b.length < 33 || b.toString("latin1", 1, 4) !== "PNG") return [];
+  const w = b.readUInt32BE(16), h = b.readUInt32BE(20); if (w !== 512 || h !== 512) return [];
+  if (b[24] !== 8 || b[25] !== 6 || b[28] !== 0) return no("icon.png 要存成背景透明的普通 PNG（RGBA，每色 8 位，不隔行），用 sdk/icon.html 存就是");
+  const bits = []; for (let i = 8; i + 12 <= b.length;) { const n = b.readUInt32BE(i); if (b.toString("latin1", i + 4, i + 8) === "IDAT") bits.push(b.subarray(i + 8, i + 8 + n)); i += 12 + n; }
+  const row = w * 4; let d; try { d = zlib.inflateSync(Buffer.concat(bits), { maxOutputLength: (row + 1) * h }); } catch (e) { return no("icon.png 坏了"); } if (d.length !== (row + 1) * h) return no("icon.png 坏了");
+  const o = Buffer.alloc(row * h);
+  for (let y = 0; y < h; y++) { const t = d[y * (row + 1)], r = y * row; if (t > 4) return no("icon.png 坏了");
+    for (let x = 0; x < row; x++) { const l = x > 3 ? o[r + x - 4] : 0, u = y ? o[r + x - row] : 0, c = y && x > 3 ? o[r + x - row - 4] : 0, p = l + u - c, pa = Math.abs(p - l), pb = Math.abs(p - u), pc = Math.abs(p - c);
+      o[r + x] = d[y * (row + 1) + 1 + x] + [0, l, u, (l + u) >> 1, pa <= pb && pa <= pc ? l : pb <= pc ? u : c][t]; } }
+  return S.realFaults(o, w, h);
+}
 
 function still(dir, id) {
   let app = {};
@@ -22,6 +36,7 @@ function still(dir, id) {
   const ic = path.join(dir, "icon.png");
   if (!fs.existsSync(ic)) bad.push("缺 icon.png");
   else { const b = fs.readFileSync(ic); need(b.length > 24 && b.toString("latin1", 1, 4) === "PNG" && b.readUInt32BE(16) === 512 && b.readUInt32BE(20) === 512, "icon.png 要是 512×512 的 PNG"); need(b.length <= 300 * 1024, "icon.png 不能超过 300 KB"); }
+  bad.push(...S.lineFaults(app && app.line)); if (fs.existsSync(ic)) bad.push(...drawn(fs.readFileSync(ic)));
   const js = path.join(dir, "main.js");
   if (!fs.existsSync(js)) { bad.push("缺 main.js"); return [bad, app]; }
   const src = fs.readFileSync(js, "utf8");

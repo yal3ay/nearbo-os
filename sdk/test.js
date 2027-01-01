@@ -5,6 +5,16 @@ A.deepEqual(S.faults(app(), "com.a.b"), []);
 for (const o of [{ id: "../x" }, { id: "com.a" }, { id: "com.A.b" }, { id: "com.a./b" }, { name: "" }, { name: "一二三四五六七八九十一二三" }, { name: "甲\u202e乙" }, { version: "1.2" }, { version: "1.2.x" }, { version: "1.2.+3" }, { api: "9" }, { permissions: ["root"] }, { permissions: [] }, { permissions: [1] }, { hosts: ["*"] }, { hosts: ["192.168.1.1"] }, { hosts: ["a.com:80"] }, { hosts: ["A.com"] }, { hosts: [] }, { extra: 1 }]) A(S.faults(app(o)).length, JSON.stringify(o));
 for (const s of ["../x.png", "img/../../x.png", "/etc/x.png", "img//x.png", "img/.x.png", "main.js", "app.json", "img/x.svg", "img/x.webp", "x.png", "img/a\0.png"]) A(!S.ownImage(s), s);
 A(S.ownImage("icon.png") && S.ownImage("img/x/y.png"));
+// 图标
+for (const s of ["M6 6H32V32H6Z", "M6,6 L32 32 6 32z", "m6 6h5v5q2 0 2 2", "M5.4 19a13.6 13.6 0 1 0 27.2 0a13.6 13.6 0 1 0 -27.2 0", "M5 19A14 14 0 01 33 19", "M6 6C6 20 20 32 32 32", "M6 6h5zl3 3"]) A(S.line({ ink: s }), s);
+for (const s of ["", "L3 3", "M6", "M6 6 L", "M6 6 X3", "M6 6 T3 3", "M6 6e3 L1 1", "M-1 6L3 3", "M6 6H39", "M6 6Z5 5", "M1 1L9999 2", "M6 6A3 3 0 2 0 9 9", "M6 6L3 é", "<svg>", "M1 1L2 2".repeat(200), 1, null]) A(!S.line({ ink: s }), String(s));
+for (const v of [null, [], "M6 6H32", {}, { warm: "M6 6H32" }, { ink: "M6 6H32", x: "" }, { ink: "M6 6H32", dot: 1 }]) { A(!S.line(v)); if (v) A(S.faults(app({ line: v })).length); }
+const cup = { ink: "M8.5 6H29.5L27 28.5Q26.6 32 23 32H15Q11.4 32 11 28.5Z", warm: "M10.2 18.5Q14.6 15 19 18.5Q23.4 22 27.8 18.5" };
+A.deepEqual([S.faults(app({ line: cup })), S.lineFaults(cup)], [[], []]);
+for (const v of [undefined, { ink: cup.ink }, { ink: "M15 15H23V23H15Z", dot: "M18 18H20V20H18Z" }, { ink: "M4 4H26V26H4Z", warm: "M8 8H20" }, { ink: "M2 2H36V36H2Z", warm: "M8 8H20" }, { ink: "M6 6H32", warm: cup.ink }]) A(S.lineFaults(v).length, JSON.stringify(v));
+const svg = S.lineSvg({ ink: 'M6 6"/><script>' }, "<b>", "dark"); A(!/script|<b/.test(svg) && svg.includes("<text"));
+{ const n = 64, im = f => { const o = new Uint8ClampedArray(n * n * 4); for (let i = 0; i < n * n; i++) o.set(f(i % n, i / n | 0), i * 4); return S.realFaults(o, n, n).length; }, ball = (x, y, r) => (x - 32) ** 2 + (y - 32) ** 2 < r * r;
+  A(!im((x, y) => ball(x, y, 30) ? [200 - y, y * 3, x * 3, 255] : [0, 0, 0, 0])); A(im(() => [9, 9, 9, 255])); A(im((x, y) => ball(x, y, 30) ? [200, 9, 9, 255] : [0, 0, 0, 0])); A(im((x, y) => ball(x, y, 20) ? [200 - y, y * 3, x * 3, 255] : [0, 0, 0, 0])); }
 // 一页
 const page = body => S.view({ turn: 1, depth: 1, title: "题\n目", body });
 const v = page([{ is: "big", text: "5 / 8" }, { is: "card", body: [{ is: "note", text: "这几天" }, { is: "card", body: [{ is: "bars", bars: [{ label: "1", value: 3 }, { label: "2", value: -3 }] }] }, { is: "row", body: [{ is: "button", text: "上", h: 4 }, { is: "button", text: "下", h: 5 }] }] }, { is: "list", rows: [{ title: "一", h: 6 }] }]);

@@ -2,7 +2,7 @@
 "use strict";
 const http = require("http"), fs = require("fs"), path = require("path"), { net, faults } = require("../sdk/system.js").NbSystem;
 const root = path.resolve(__dirname, ".."), apps = path.join(root, "apps"), port = +process.argv[2] || 8055, MOST = 4 << 20;
-const kind = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg" };
+const kind = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg" };
 const read = id => { try { return JSON.parse(fs.readFileSync(path.join(apps, id, "app.json"), "utf8")); } catch { return null; } };
 const stamp = d => { let s = ""; for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) s += stamp(p); else if (f.isFile()) { const t = fs.statSync(p); s += `${f.name}:${t.mtimeMs}:${t.size};`; } } return s; };
 function list() {
@@ -38,7 +38,7 @@ http.createServer(async (q, r) => {
     catch (e) { return say(200, { err: e.name === "TimeoutError" ? "等太久了" : e.message === "fetch failed" ? "连不上" : e.message }); }
   }
   let f; try { f = path.join(root, decodeURIComponent(url)); } catch { f = root; }
-  const ok = ["sdk", "apps"].some(d => f.startsWith(path.join(root, d) + path.sep)) && kind[path.extname(f)];
+  const ok = ["sdk", "apps", "icons"].some(d => f.startsWith(path.join(root, d) + path.sep)) && kind[path.extname(f)];
   if (!ok || !fs.existsSync(f) || !fs.realpathSync(f).startsWith(fs.realpathSync(root) + path.sep)) return say(404, { err: "没有这个文件" });
   r.writeHead(200, { "Content-Type": kind[path.extname(f)] + "; charset=utf-8", "Cache-Control": "no-store" }); fs.createReadStream(f).pipe(r);
 }).listen(port, "127.0.0.1", () => console.log(`模拟手机开好了，用浏览器打开：\nhttp://127.0.0.1:${port}/\n改了 apps/ 里的文件会自动重开。关掉按 Ctrl+C`)).on("error", e => { console.error(e.code === "EADDRINUSE" ? `端口 ${port} 有人在用，换一个：node tools/serve.js ${port + 1}` : e.message); process.exit(1); });

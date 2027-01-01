@@ -27,7 +27,7 @@ function setApp(x) {
   const was = appOf(x.id); if (was && was.stamp === x.stamp) return;
   apps = apps.filter(a => a.id !== x.id).concat(x).sort((a, b) => a.id < b.id ? -1 : 1);
   x.bad = S.faults(x.app, x.id); if (!x.bad.length && x.size > 300 * 1024) x.bad.push("main.js 不能超过 300 KB");
-  x.bad.forEach(b => log(`${x.id}：${b}`, true));
+  x.bad.forEach(b => log(`${x.id}：${b}`, true)); S.lineFaults(x.app && x.app.line).forEach(b => log(`${x.id}：${b}（手机上能用，但是审核过不了）`, true));
   drawDesk();
   if (was) { log(`${x.app && x.app.name || x.id} 的文件变了，重新打开`); if (runs.has(x.id) || cur === x.id) reopen(x.id); }
 }
@@ -277,7 +277,7 @@ function isle() {
   else if (pill && !front(pill.r)) { const l = pill.until ? Math.ceil((pill.until - n) / 1000) : 0; s = pill.text + (pill.until ? `  ${Math.floor(l / 60)}:${String(l % 60).padStart(2, "0")}` : ""); x = pill.r.x; open = pill.r.id; }
   e.style.display = s ? "flex" : "none"; e.className = tip && n < tip.t ? "tip" : "";
   const key = s + (x ? x.id : ""); if (e.key === key) return; e.key = key;
-  e.replaceChildren(document.createTextNode(s)); if (x && x.icon) { const i = new Image(); i.src = x.icon; e.prepend(i); }
+  e.replaceChildren(document.createTextNode(s)); if (x) e.prepend(face(x, "dark"));
   e.onclick = open ? () => openApp(open) : null;
 }
 let ringing = null;
@@ -382,8 +382,22 @@ $("call").onchange = () => { log($("call").checked ? "来电话了" : "挂断了
 const key = k => { if (sing) sing.r.talk.key(k); else log("没有应用在放声音"); }; $("next").onclick = () => key("next"); $("prev").onclick = () => key("prev");
 
 // ───── 桌面和右边 ─────
+// 桌面图标有两种风格，跟手机设置里的“桌面图标”一样；没照规矩给的，系统怎么补也一样
+let real = false;
+function face(x, on) {
+  const e = el("face"), name = x.app && x.app.name || x.id;
+  if (!real) { e.innerHTML = S.lineSvg(x.app && x.app.line, name, on); return e; }
+  (x.art ||= (async () => {
+    const b = await x.pic("icon.png"); if (!b) return null; const m = await createImageBitmap(b), c = new OffscreenCanvas(m.width, m.height).getContext("2d", { willReadFrequently: true }); c.drawImage(m, 0, 0);
+    const d = c.getImageData(0, 0, m.width, m.height).data, n = m.width * m.height; S.realFaults(d, m.width, m.height).forEach(s => log(`${x.id}：${s}（手机上能用，但是审核过不了）`, true));
+    return { url: URL.createObjectURL(b), brick: [0, m.width - 1, n - m.width, n - 1].some(i => d[i * 4 + 3] >= 40) };
+  })().catch(() => null)).then(a => { if (!a) { e.innerHTML = S.lineSvg(null, name, on); return; } const i = new Image(); i.alt = ""; i.src = a.url; if (a.brick) i.className = "brick"; e.replaceChildren(i); });
+  return e;
+}
+$("style").onclick = () => { real = !real; $("style").textContent = "桌面图标：" + (real ? "拟物" : "线条"); drawDesk(); };
+$("paper").onclick = () => { phone.classList.toggle("bright"); drawDesk(); };
 function drawDesk() {
-  $("apps").replaceChildren(...apps.map(x => { const d = el(), i = new Image(); i.alt = ""; (async () => { if (!x.icon) { const b = await x.pic("icon.png"); x.icon = b ? URL.createObjectURL(b) : ""; } if (x.icon) i.src = x.icon; })(); d.append(i, el("one", x.app && x.app.name || x.id)); d.onclick = () => openApp(x.id); d.dataset.app = x.id; return d; }));
+  $("apps").replaceChildren(...apps.map(x => { const d = el(); d.append(face(x, phone.classList.contains("bright") ? "light" : "dark"), el("one", x.app && x.app.name || x.id)); d.onclick = () => openApp(x.id); d.dataset.app = x.id; return d; }));
   if (!apps.length) $("apps").append(Object.assign(document.createElement("p"), { textContent: "还没有应用。在右边选你的应用文件夹。" }));
 }
 function side() {
