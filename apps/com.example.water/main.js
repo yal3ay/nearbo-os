@@ -55,6 +55,6 @@ nb.page("home", () => ({
   ]
 }));
 
-nb.onSay(t => { if (t.includes("喝了")) return add(1); });
+nb.onSay(t => { if (t.includes("少记")) return cups() > 0 ? add(-1) : undefined; if (t.includes("喝了")) return add(1); });
 
 sys.load().then(v => { if (v) s = v; }).catch(() => {}).then(() => nb.start("home"));
