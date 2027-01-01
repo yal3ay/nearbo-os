@@ -28,9 +28,87 @@
     const hosts = v.hosts === undefined ? [] : list("hosts") || [""], net = (list("permissions") || []).includes("net");
     need(net === hosts.length > 0, "用 net 就要写 hosts，不用就都不写");
     need(hosts.length <= 10 && hosts.every(goodHost), "hosts 只写网站名字，最多 10 个，不要 https://、端口、* 和数字地址");
-    for (const k of Object.keys(v)) need(["id", "name", "version", "api", "author", "say", "permissions", "hosts"].includes(k), "app.json 里不认得：" + k);
+    for (const k of Object.keys(v)) need(["id", "name", "version", "api", "author", "say", "permissions", "hosts", "line"].includes(k), "app.json 里不认得：" + k);
+    if (v.line !== undefined) need(line(v.line), "line 写得不对：只能有 ink、warm、dot，写法和 SVG 的 d 一样，格子 38×38，不能出格");
     return bad;
   }
+
+  // 线条图标：只写三笔怎么走，粗细和颜色由系统定。照手机上的 nb-ui/src/apps/line.rs
+  function walk(s) {
+    if (typeof s !== "string" || bytes(s) > 800) return null;
+    let i = 0, cmd = "", at = [0, 0], from = at; const out = [], last = () => out[out.length - 1];
+    const skip = () => { while (i < s.length && " ,\n\t".includes(s[i])) i++; };
+    const num = () => { skip(); const m = /^[-+]?(\d+\.?\d*|\.\d+)/.exec(s.slice(i, i + 40)); if (!m || Math.abs(+m[0]) > 1000) no("数字"); i += m[0].length; return +m[0]; };
+    const flag = () => { skip(); const c = s[i++]; if (c !== "0" && c !== "1") no("弧"); return c === "1"; };
+    try {
+      for (;;) {
+        skip(); if (i >= s.length) break;
+        if (/[A-Za-z]/.test(s[i])) cmd = s[i++]; else if (!cmd || /z/i.test(cmd)) return null;
+        const big = cmd.toUpperCase(), base = cmd === big ? [0, 0] : at, dot = () => [num() + base[0], num() + base[1]];
+        if (!out.length && big !== "M") return null;
+        if (!"MZ".includes(big) && !last().length) last().push(at);
+        if (big === "M") { at = from = dot(); if (out.length && !last().length) out.pop(); out.push([at]); cmd = cmd === big ? "L" : "l"; }
+        else if (big === "L") last().push(at = dot());
+        else if (big === "H") last().push(at = [num() + base[0], at[1]]);
+        else if (big === "V") last().push(at = [at[0], num() + base[1]]);
+        else if (big === "Q" || big === "C") {
+          let p = dot(), q = dot(), e; if (big === "C") e = dot(); else { e = q; const c = p, m = a => a.map((v, j) => v + (c[j] - v) * 2 / 3); p = m(at); q = m(e); }
+          for (let n = 1; n <= 12; n++) { const t = n / 12, u = 1 - t; last().push([0, 1].map(j => u * u * u * at[j] + 3 * u * u * t * p[j] + 3 * u * t * t * q[j] + t * t * t * e[j])); }
+          at = e;
+        } else if (big === "A") { const r = [Math.abs(num()), Math.abs(num())], tilt = num() * Math.PI / 180, large = flag(), sweep = flag(), e = dot(); arc(last(), at, e, r, tilt, large, sweep); at = e; }
+        else if (big === "Z") { if (last().length > 1) last().push(from); at = from; out.push([]); }
+        else return null;
+        if (out.reduce((n, p) => n + p.length, 0) > 4000) return null;
+      }
+    } catch (e) { return null; }
+    if (out.length && !last().length) out.pop();
+    return out.length && out.flat(2).every(v => v >= 0 && v <= 38) ? out : null;
+  }
+  function arc(o, a, e, r, tilt, large, sweep) {
+    if (a[0] === e[0] && a[1] === e[1]) return; if (!r[0] || !r[1]) { o.push(e); return; }
+    const sn = Math.sin(tilt), cs = Math.cos(tilt), hx = (a[0] - e[0]) / 2, hy = (a[1] - e[1]) / 2, x = cs * hx + sn * hy, y = cs * hy - sn * hx;
+    const g = Math.max(1, Math.hypot(x / r[0], y / r[1])), rx = r[0] * g, ry = r[1] * g, p = (rx * y) ** 2 + (ry * x) ** 2, k = Math.sqrt(Math.max(0, ((rx * ry) ** 2 - p) / p)) * (large === sweep ? -1 : 1);
+    const ux = k * rx * y / ry, uy = -k * ry * x / rx, cx = cs * ux - sn * uy + (a[0] + e[0]) / 2, cy = sn * ux + cs * uy + (a[1] + e[1]) / 2, t0 = Math.atan2((y - uy) / ry, (x - ux) / rx);
+    let d = Math.atan2((-y - uy) / ry, (-x - ux) / rx) - t0; if (sweep && d < 0) d += 2 * Math.PI; else if (!sweep && d > 0) d -= 2 * Math.PI;
+    const n = Math.max(1, Math.ceil(Math.abs(d) / 0.2)); for (let i = 1; i < n; i++) { const s = Math.sin(t0 + d * i / n), c = Math.cos(t0 + d * i / n); o.push([cx + cs * rx * c - sn * ry * s, cy + sn * rx * c + cs * ry * s]); } o.push(e);
+  }
+  // 三笔拆成小段；写得不对就是 null
+  function line(v) {
+    if (!v || typeof v !== "object" || Array.isArray(v) || Object.keys(v).some(k => !["ink", "warm", "dot"].includes(k)) || v.ink === undefined) return null;
+    const o = { ink: walk(v.ink), warm: v.warm === undefined ? [] : walk(v.warm), dot: v.dot === undefined ? [] : walk(v.dot) };
+    return o.ink && o.warm && o.dot ? o : null;
+  }
+  // 线条图标像不像自带的：多大、摆没摆正、是不是太密。上架要过，模拟手机里只提醒
+  function lineFaults(v) {
+    const o = line(v), bad = [], need = (y, s) => { if (!y) bad.push("线条图标：" + s); }; if (!o) return ["线条图标：app.json 要写 line，怎么写看 icons/README.md"];
+    const all = [...o.ink, ...o.warm, ...o.dot].flat(), side = j => { const v = all.map(p => p[j]); return [Math.min(...v), Math.max(...v)]; }, [x, y] = [side(0), side(1)];
+    const long = ps => ps.reduce((n, p) => n + p.slice(1).reduce((m, q, i) => m + Math.hypot(q[0] - p[i][0], q[1] - p[i][1]), 0), 0);
+    need(o.warm.length + o.dot.length, "要有一处暖色（warm 或 dot）");
+    need(Math.min(x[0], y[0]) >= 4 && Math.max(x[1], y[1]) <= 34, "四边各留 4 格以上");
+    need(Math.max(x[1] - x[0], y[1] - y[0]) >= 22, "画得太小，长的一边要有 22 到 30 格");
+    need(Math.abs(x[0] + x[1] - 38) <= 6 && Math.abs(y[0] + y[1] - 38) <= 6, "没有摆在正中间");
+    need(long(o.ink) >= 30, "主线太少，认不出是什么"); need(long(o.ink) + long(o.warm) <= 260, "线太密，手机上会糊成一团");
+    need(long(o.warm) <= long(o.ink), "暖色只点一处，不能比主线多");
+    return bad;
+  }
+  // 拟物图标：四个字节一点的图，看背景、大小、位置、有没有光影
+  function realFaults(o, w, h) {
+    const at = (x, y) => o[(y * w + x) * 4 + 3], bad = [], need = (y, s) => { if (!y) bad.push("拟物图标：" + s); };
+    if ([at(0, 0), at(w - 1, 0), at(0, h - 1), at(w - 1, h - 1)].some(a => a > 20)) return ["拟物图标：四角要透明，只画东西本身，不要铺满一张方图"];
+    let x0 = w, x1 = 0, y0 = h, y1 = 0, full = 0; const seen = new Set();
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(x, y) > 200) { full++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); const i = (y * w + x) * 4; seen.add((o[i] >> 3) << 10 | (o[i + 1] >> 3) << 5 | o[i + 2] >> 3); }
+    need(Math.max(x1 - x0, y1 - y0) >= w * 0.88, "画得太小，长的一边要占满九成以上"); need(Math.abs(x0 + x1 - w) <= w * 0.06 && Math.abs(y0 + y1 - h) <= h * 0.06, "没有摆在正中间");
+    need(full >= w * h * 0.42, "太细太空，缩小了看不清"); need(seen.size >= 60, "颜色太平，要有光影和厚度，不要扁平的图形");
+    return bad;
+  }
+  // 网页里照手机的样子画出来。没给线条的，系统画一个框，里面写名字的第一个字
+  const INKS = { dark: ["#FCFAF4", "#FFCA85"], light: ["#19242A", "#EA522B"] };
+  function lineSvg(v, name, on) {
+    const ok = v && line(v), [ink, warm] = INKS[on], one = (d, c, w) => d ? `<path fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" d="${d.replace(/[^\w .,+-]/g, " ")}"/>` : "";
+    const first = ([...String(name || "")][0] || "").toUpperCase().replace(/[<>&"']/g, "");
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 38">${ok ? one(v.ink, ink, 2.35) + one(v.warm, warm, 2.6) + (v.dot ? `<path fill="${warm}" d="${v.dot.replace(/[^\w .,+-]/g, " ")}"/>` : "") : one("M13 6h12q7 0 7 7v12q0 7 -7 7h-12q-7 0 -7 -7v-12q0 -7 7 -7Z", ink, 2.35) + `<text x="19" y="24.6" font-size="16" font-weight="600" text-anchor="middle" font-family="system-ui, sans-serif" fill="${ink}">${first}</text>`}</svg>`;
+  }
+
   // 应用只读得到自己的 icon.png 和 img/ 里的图
   const ownImage = s => (s === "icon.png" || s.startsWith("img/")) && /\.(png|jpg)$/.test(s) && s.replace(/^img\//, "").split("/").every(p => p && !p.startsWith(".") && /^[A-Za-z0-9_.-]+$/.test(p));
 
@@ -215,5 +293,5 @@
     for (let o = G; o && o !== Object.prototype; o = Object.getPrototypeOf(o)) for (const k of Object.getOwnPropertyNames(o)) if (!ES.includes(k) && k !== "constructor") { try { delete o[k]; } catch (e) {} if (k in G) try { Object.defineProperty(G, k, { value: undefined, configurable: false }); } catch (e) {} }
   }
 
-  Object.assign(root, { NbSystem: { API, PERMS, ASKED, plain, faults, ownImage, view, net, remind, hears, talk, strip } });
+  Object.assign(root, { NbSystem: { API, PERMS, ASKED, plain, faults, line, lineFaults, realFaults, lineSvg, ownImage, view, net, remind, hears, talk, strip } });
 })(typeof module === "object" ? module.exports : self);

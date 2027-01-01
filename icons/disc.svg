@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<!-- 模板一：白色圆底。把中间那个橙色的换成你的东西，圆底不要改 -->
+<defs>
+<linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#C9CBCD"/></linearGradient>
+<linearGradient id="disc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FDFDFD"/><stop offset="1" stop-color="#E3E4E5"/></linearGradient>
+<linearGradient id="thing" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFB054"/><stop offset="1" stop-color="#EE7420"/></linearGradient>
+<linearGradient id="shine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+<filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
+<filter id="floor" x="-40%" y="-80%" width="180%" height="260%"><feGaussianBlur stdDeviation="9"/></filter>
+</defs>
+<circle cx="256" cy="260" r="241" fill="#000" opacity=".28" filter="url(#soft)"/>
+<circle cx="256" cy="254" r="243" fill="url(#rim)"/>
+<circle cx="256" cy="255" r="234" fill="url(#disc)"/>
+<!-- 你的东西从这里开始：大约 250×290，底下有一点影子，光从正上方来 -->
+<ellipse cx="256" cy="392" rx="112" ry="13" fill="#3A2410" opacity=".42" filter="url(#floor)"/>
+<rect x="136" y="126" width="240" height="264" rx="40" fill="url(#thing)"/>
+<rect x="138" y="128" width="236" height="260" rx="38" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="4"/>
+<rect x="146" y="136" width="220" height="110" rx="32" fill="url(#shine)"/>
+</svg>

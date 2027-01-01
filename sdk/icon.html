@@ -1,0 +1,27 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>近连 OS 做图标</title>
+<meta name="viewport" content="width=device-width"><link rel="icon" href="data:,">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'unsafe-inline'; img-src 'self' file: blob: data:">
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1060px;padding:24px;background:#F4F3F0;color:#1C1D1F;font:15px/1.5 "PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:0 0 8px}p{margin:0 0 12px;color:#5E6066}a{color:#2B62C4}
+section{background:#fff;border-radius:24px;padding:20px 24px;margin-top:18px;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:28px}
+label{display:block;margin:10px 0 4px;color:#5E6066}input,textarea{width:100%;font:inherit;border:0;border-radius:16px;background:#F4F3F0;padding:10px 14px}textarea{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+button{font:inherit;border:0;border-radius:22px;height:44px;padding:0 22px;background:#3D7BE0;color:#fff;cursor:pointer;margin:12px 8px 0 0}button:disabled{background:#D6D4CE;cursor:default}button.soft{background:#EFEDE8;color:#1C1D1F}
+pre{background:#F4F3F0;border-radius:16px;padding:12px 14px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0 0}
+.bad{color:#B4452F}.good{color:#2C7A4B}.desk{display:grid;grid-template-columns:1fr 1fr;border-radius:20px;overflow:hidden;align-self:start}.desk>div{padding:14px 18px}
+.dark{background:linear-gradient(#35617F,#1D3D55);color:#FCFAF4}.light{background:linear-gradient(#DFE7EE,#F3EFE8);color:#19242A}
+.desk>div>div{display:flex;align-items:center;gap:16px;height:52px;font-weight:600;white-space:nowrap}.desk i{flex:none;width:38px;height:38px}.desk i>*{display:block;width:100%;height:100%}.mine{outline:1.5px dashed #FF8A3D;outline-offset:-4px;border-radius:14px;padding-left:8px;margin-left:-8px}
+@media(max-width:880px){section{grid-template-columns:minmax(0,1fr)}}
+</style>
+<h1>做图标</h1><p>手机有两种桌面图标，用的人自己换，所以两种都要给。虚线框里是你的，放在自带的中间，一眼看去分不出谁是后来的就对了。规矩在 <a href="../icons/README.md">icons/README.md</a>。</p>
+<label for="name">应用名字</label><input id="name" maxlength="12" placeholder="我的应用">
+<section><div><h2>线条</h2><p>只写笔怎么走，粗细和颜色由系统定。格子 38×38，写法和 SVG 的 d 一样。</p>
+<label for="ink">主线 ink（一定要有）</label><textarea id="ink" rows="3" placeholder="M8.5 6H29.5L27 28.5Q26.6 32 23 32H15Q11.4 32 11 28.5Z"></textarea>
+<label for="warm">暖色的线 warm</label><textarea id="warm" rows="2"></textarea>
+<label for="dot">暖色实心 dot（warm 和 dot 至少有一个）</label><textarea id="dot" rows="2"></textarea>
+<div id="line-say"></div><pre id="json"></pre><button id="copy" class="soft">复制这一段</button></div>
+<div class="desk"><div id="line-dark" class="dark"></div><div id="line-light" class="light"></div></div></section>
+<section><div><h2>拟物</h2><p>一样真的东西，正面看，光从正上方来，有厚度有影子，背景透明。从 <a href="../icons/disc.svg">白色圆底</a> 或 <a href="../icons/body.svg">自己的形状</a> 改起。SVG、PNG 都可以拖进来，存出来就是手机要的 icon.png。</p>
+<button id="pick">选一张图…</button><button id="save" class="soft" disabled>存成 icon.png</button><input type="file" id="file" accept=".svg,.png,image/*" hidden><div id="real-say"></div></div>
+<div class="desk"><div id="real-dark" class="dark"></div><div id="real-light" class="light"></div></div></section>
+<script src="system.js"></script><script src="icon.js"></script></html>

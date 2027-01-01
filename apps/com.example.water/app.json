@@ -1,9 +1,13 @@
 {
   "id": "com.example.water",
   "name": "喝水提醒",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "api": "0.3",
   "author": "近连 OS",
   "say": ["打开喝水提醒", "我喝了一杯水", "少记一杯水"],
-  "permissions": ["remind"]
+  "permissions": ["remind"],
+  "line": {
+    "ink": "M8.5 6H29.5L27 28.5Q26.6 32 23 32H15Q11.4 32 11 28.5Z",
+    "warm": "M10.2 18.5Q14.6 15 19 18.5Q23.4 22 27.8 18.5"
+  }
 }
